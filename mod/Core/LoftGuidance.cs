@@ -228,7 +228,7 @@ public static class LoftGuidance
                         $"RejectFlatCells={s.RejectFlatCells} Enabled={s.Enabled} ");
         }
         float launchSpeed = m.rb != null
-            ? m.rb.velocity.magnitude
+            ? m.rb.linearVelocity.magnitude
             : m.speed;
 
         if (launchSpeed >= MinLookupSpeed)
@@ -378,7 +378,7 @@ public static class LoftGuidance
             {
                 st.LastTermLog = m.timeSinceSpawn;
                 Vector3 rel = ToV3(pip) - ToV3(pos);
-                float closing = -Vector3.Dot(rel.normalized, m.rb ? m.rb.velocity : Vector3.zero);
+                float closing = -Vector3.Dot(rel.normalized, m.rb ? m.rb.linearVelocity : Vector3.zero);
                 log?.Invoke($"{st.Id} [terminal] t={m.timeSinceSpawn:F1}s slant={slant:F0}m " +
                             $"closing={closing:F0}m/s v={m.speed:F0} alt={FY(pos):F0} " +
                             $"tgt={FY(seeker.knownPos):F0} dh={FY(pos) - FY(seeker.knownPos):F0} " +
@@ -498,7 +498,7 @@ public static class LoftGuidance
         ap.y = apY;
 
         float minAhead = Mathf.Max(300f, 1.5f * m.speed);
-        Vector3 velocity = m.rb.velocity;
+        Vector3 velocity = m.rb.linearVelocity;
         Vector3 fwd = velocity.sqrMagnitude > 1f ? velocity.normalized : m.transform.forward;
         Vector3 toAp = new(FX(ap) - FX(pos), apY - FY(pos), FZ(ap) - FZ(pos));
         float ahead = Vector3.Dot(toAp, fwd);

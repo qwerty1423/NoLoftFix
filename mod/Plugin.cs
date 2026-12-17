@@ -144,7 +144,7 @@ public class Plugin : BaseUnityPlugin
     {
         if (!_moddedFlagSet && Ready)
         {
-            var networkManager = FindObjectOfType<NetworkManagerNuclearOption>();
+            var networkManager = FindAnyObjectByType<NetworkManagerNuclearOption>();
             if (networkManager != null)
             {
                 networkManager.SetModdedServer(true);
