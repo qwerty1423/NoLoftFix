@@ -4,10 +4,13 @@ This project is an unofficial community modification and is not affiliated with,
 
 ---
 Vanilla 0.34.2
-<img alt="lofting without loft fix" src="https://github.com/user-attachments/assets/745f1cd8-7ed5-488e-8fc6-a057aefedefc" />
+<img alt="lofting trajectories in version 0.34.2" src="https://github.com/user-attachments/assets/745f1cd8-7ed5-488e-8fc6-a057aefedefc" />
+
+0.35
+<img alt="lofting trajectories in version 0.35" src="https://github.com/user-attachments/assets/c85956f3-a0db-456f-b6a8-ba2c6b239c0b" />
 
 With loft fix
-<img alt="lofting with loft fix" src="https://github.com/user-attachments/assets/a2b648b9-ea11-4456-b546-1fdd122d115f" />
+<img alt="lofting trajectories with loft fix" src="https://github.com/user-attachments/assets/a2b648b9-ea11-4456-b546-1fdd122d115f" />
 
 LLMs were used to make this mod
 
