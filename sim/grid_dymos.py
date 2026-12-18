@@ -27,6 +27,8 @@ import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor as _PoolExecutor, as_completed
 
+from missile_sim import supersonic_drag_multiplier
+
 _POOLS: "set[ProcessPoolExecutor]" = set()
 _HANDLERS_INSTALLED = False
 
@@ -383,8 +385,10 @@ def load_curves(coeffs_path):
             "cl": _curve_fn(d["lift_curve"]["keys"]),
             "S": float(d["fin_area"]),
             "dry": float(d["mass_dry"]),
+            "supersonic_drag": float(d.get("supersonic_drag", 0.0)),
             "motors": [(float(m.get("delay", 0.0)), float(m.get("burn_time", 0.0)),
-                        float(m.get("thrust", 0.0)), float(m.get("fuel_mass", 0.0)))
+                        float(m.get("thrust", 0.0)), float(m.get("fuel_mass", 0.0)),
+                        float(m.get("top_speed", 1e9)))
                        for m in d.get("motors", [])],
         }
     except Exception:
@@ -449,13 +453,15 @@ def reintegrate(cell: dict, curves: dict, steps: int = 4000) -> dict | None:
 
     rho, cd, cl = curves["rho"], curves["cd"], curves["cl"]
     S, g = curves["S"], 9.81
+    supersonic_drag = curves.get("supersonic_drag", 0.0)
     motors = curves["motors"]
 
-    def motor(t: float):
+    def motor(t: float, speed: float):
         T = br = 0.0
-        for delay, burn, thrust, fuel in motors:
+        for delay, burn, thrust, fuel, top_speed in motors:
             if delay <= t < delay + burn:
-                T += thrust
+                if speed < top_speed:
+                    T += thrust
                 if burn > 0.0:
                     br += fuel / burn
         return T, br
@@ -466,8 +472,9 @@ def reintegrate(cell: dict, curves: dict, steps: int = 4000) -> dict | None:
         m = m if m > 1.0 else 1.0
         q = 0.5 * rho(h) * V * V
         D = cd(abs(al)) * q * S
+        D *= supersonic_drag_multiplier(supersonic_drag, V, h)
         L = cl(abs(al)) * q * S
-        T, br = motor(t)
+        T, br = motor(t, V)
         return (V * math.cos(gam), V * math.sin(gam),
                 (T * math.cos(al) - D) / m - g * math.sin(gam),
                 (T * math.sin(al) + L) / (m * V) - g * math.cos(gam) / V, -br)

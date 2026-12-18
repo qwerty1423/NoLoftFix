@@ -260,6 +260,13 @@ merging cells into a table.
 A worker solves a *ray*: all cells that share a launch and target condition, ordered by
 range. Each cell after the first is warm-started from its neighbour's solution.
 
+The ODE and the `--check` re-integration use the game's own conventions: gravity is
+9.81 m/s², the speed of sound is `max(340 - 0.005 * h, 290)` as in
+`LevelInfo.GetSpeedOfSound`, the supersonic-drag ramp is applied at every integration,
+and each motor stops producing thrust above its `topSpeed` while still burning fuel.
+The optimiser also constrains the velocity turn rate to `maxTurnRate`, mirroring the
+pitch/yaw angular-rate clamp in `Missile.ApplyAero`.
+
 ## 6. Data model
 
 Three terms are used throughout the simulator and this document.

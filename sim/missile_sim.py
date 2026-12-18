@@ -7,7 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-G = 9.80665
+# Unity PhysicsManager.m_Gravity in the game is (0, -9.81, 0).
+G = 9.81
 
 
 class Curve:
@@ -70,7 +71,7 @@ def air_density_isa(alt_m: float) -> float:
         p = 101325.0 * (T / 288.15) ** 5.2561
     elif alt_m < 25000.0:
         T = 216.65
-        p = 22632.0 * math.exp(-G * (alt_m - 11000.0) / (287.05 * T))
+        p = 22632.0 * math.exp(-9.80665 * (alt_m - 11000.0) / (287.05 * T))
     else:
         T = 216.65 + 1.0e-3 * (alt_m - 25000.0)
         p = 2488.6 * (216.65 / T) ** 34.1632
@@ -80,6 +81,26 @@ def air_density_isa(alt_m: float) -> float:
 def speed_of_sound_isa(alt_m: float) -> float:
     T = 288.15 - 6.5e-3 * min(alt_m, 11000.0)
     return math.sqrt(1.4 * 287.05 * T)
+
+
+def speed_of_sound_game(alt_m: float) -> float:
+    """LevelInfo.GetSpeedOfSound in the game: a linear lapse rate, floor 290."""
+    return max(-0.005 * alt_m + 340.0, 290.0)
+
+
+def supersonic_drag_multiplier(supersonic_drag: float, speed: float,
+                               alt_m: float) -> float:
+    """Missile.ApplyAero's supersonic drag ramp."""
+    if supersonic_drag <= 0.0:
+        return 1.0
+    a = speed_of_sound_game(alt_m)
+    if speed > 1.1 * a:
+        return 1.0 + supersonic_drag
+    if speed > 0.9 * a:
+        n6 = min(abs(a - speed) / a, 0.1)
+        n7 = (0.1 - n6) / 0.1
+        return 1.0 + (n7 ** 3) * (supersonic_drag + 0.15)
+    return 1.0
 
 
 @dataclass
@@ -110,6 +131,7 @@ class Coeffs:
     arm_delay: float = 1.0
     guidance_delay: float = 1.0
     max_lead: float = 5.0
+    terminal_range: float = 12000.0
 
     # Environment overrides
     air_density_curve: Curve | None = None
@@ -121,7 +143,7 @@ class Coeffs:
         return air_density_isa(alt_m)
 
     def speed_of_sound(self, alt_m: float) -> float:
-        return speed_of_sound_isa(alt_m)
+        return speed_of_sound_game(alt_m)
 
     @property
     def q_rate_limit(self):
@@ -145,6 +167,7 @@ class Coeffs:
             arm_delay=d.get("arm_delay", 1.0),
             guidance_delay=d.get("guidance_delay", 1.0),
             max_lead=d.get("max_lead", 5.0),
+            terminal_range=d.get("terminal_range", 12000.0),
             air_density_curve=(Curve.from_json(d["air_density_curve"])
                                if "air_density_curve" in d else None),
             autopilot_lag=d.get("autopilot_lag", 0.0),
@@ -211,14 +234,7 @@ class MissileSim:
         D = c.drag_curve.evaluate(aoa_rad) * qbar * fin_area
         L = c.lift_curve.evaluate(aoa_rad) * qbar * fin_area
 
-        if c.supersonic_drag > 0.0:
-            a = c.speed_of_sound(alt)
-            if V > 1.1 * a:
-                D *= 1.0 + c.supersonic_drag
-            elif V > 0.9 * a:
-                num6 = min(abs(a - V) / a, 0.1)
-                num7 = (0.1 - num6) / 0.1
-                D *= 1.0 + num7 ** 3 * (c.supersonic_drag + 0.15)
+        D *= supersonic_drag_multiplier(c.supersonic_drag, V, alt)
 
         s = math.copysign(1.0, alpha) if alpha != 0.0 else 0.0
         fx = -D * (vx / V) + L * (-(vz / V)) * s

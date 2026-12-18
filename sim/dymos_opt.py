@@ -47,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 FT = 0.3048
 NMI = 1852.0
-G = 9.80665
+G = 9.81
 
 
 class MissileODE(om.ExplicitComponent):
@@ -75,6 +75,7 @@ class MissileODE(om.ExplicitComponent):
         self.add_output("nload", val=np.zeros(nn))
         self.add_output("navail", val=np.zeros(nn))
         self.add_output("qbar", val=np.zeros(nn))
+        self.add_output("turnrate", val=np.zeros(nn), units="rad/s")
         self.add_input("alphadot", val=np.zeros(nn), units="rad/s")
         self.add_output("alpha_rate", val=np.zeros(nn), units="rad/s")
         self.declare_partials(of="*", wrt="*", method="fd")
@@ -87,14 +88,15 @@ class MissileODE(om.ExplicitComponent):
         c: Coeffs = self.options["coeffs"]
         T = np.zeros_like(np.asarray(time, dtype=float))
         br = np.zeros_like(T)
-        for mo in c.motors:
-            t0 = getattr(self, "_t0", None)
-            start = self._stage_starts[c.motors.index(mo)]
+        top = np.full_like(T, np.inf)
+        for i, mo in enumerate(c.motors):
+            start = self._stage_starts[i]
             b0, b1 = start + mo.delay, start + mo.delay + mo.burn_time
             on = (time >= b0) & (time < b1)
             T[on] = mo.thrust
             br[on] = mo.fuel_mass / mo.burn_time
-        return T, br
+            top[on] = mo.top_speed
+        return T, br, top
 
     def _build_stage_starts(self):
         c = self.options["coeffs"]
@@ -113,9 +115,12 @@ class MissileODE(om.ExplicitComponent):
         self._build_stage_starts()
         x, h, V, gam = (inputs[k] for k in ("x", "h", "V", "gamma"))
         m, al, time = inputs["mass"], inputs["alpha"], inputs["time"]
-        T, br = self._motor(time)
         V = np.maximum(V, 1.0)
         m = np.maximum(m, 1.0)
+        T, br, top = self._motor(time)
+        # Motor.Thrust applies no force once the missile has reached the
+        # stage's topSpeed, but the fuel still burns.
+        T = np.where(V < top, T, 0.0)
 
         rho = np.array([c.air_density(hh) for hh in h])
         qbar = 0.5 * rho * V * V
@@ -145,6 +150,7 @@ class MissileODE(om.ExplicitComponent):
         outputs["Vdot"] = (T * ca - D) / m - G * sg
         n_lat = (T * sa + L) / (m * V)
         outputs["gammadot"] = n_lat - G * cg / V
+        outputs["turnrate"] = outputs["gammadot"]
         outputs["nload"] = n_lat * V / G
         outputs["qbar"] = qbar
         outputs["alpha_rate"] = inputs["alphadot"]
@@ -407,6 +413,11 @@ def solve(coeffs_path, range_km, launch_alt_m, target_alt_m, launch_speed_ms,
         ph.add_path_constraint("qbar", upper=float(max_q_kpa) * 1000.0)
     # if max_dive_deg and max_dive_deg > 0.0:
     #     ph.add_path_constraint("gamma", lower=-math.radians(max_dive_deg))
+    if c.max_turn_rate_dps and c.max_turn_rate_dps > 0.0:
+        # ApplyAero clamps the body's pitch/yaw rate to maxTurnRate. With the
+        # small angle of attack used here, the velocity turn rate follows it.
+        q_limit = math.radians(float(c.max_turn_rate_dps))
+        ph.add_path_constraint("turnrate", lower=-q_limit, upper=q_limit)
     ph.add_boundary_constraint(
         "V", loc="final", lower=c.self_destruct_at_speed)
 
